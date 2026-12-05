@@ -1,0 +1,19 @@
+# Gradle / Android
+.gradle/
+build/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 参考用第三方 APK（大文件，不入库）
+extract/apks/*.apk
+
+# 签名文件
+keystore/*.jks
+
+# 系统
+.DS_Store
+Thumbs.db
