@@ -14,7 +14,6 @@ import com.vivohook.Config;
 import com.vivohook.HookEntry;
 import com.vivohook.base.BaseHook;
 
-/** com.android.systemui：状态栏时钟显示与秒。 */
 public class ClockCustomize extends BaseHook {
 
     private static final String CLS_CLOCK = "com.android.systemui.statusbar.policy.Clock";
@@ -183,7 +182,6 @@ public class ClockCustomize extends BaseHook {
         }
     }
 
-    /** 配置变化后立即刷新，不必等 SystemUI 重启。 */
     private void refresh() {
         View[] views;
         synchronized (clocks) {

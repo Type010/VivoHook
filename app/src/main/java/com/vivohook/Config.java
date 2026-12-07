@@ -18,9 +18,15 @@ public final class Config {
     public boolean vipUnlock = false;   // 主题商店：会员能力解锁
     public boolean findNetwork = false; // vivo查找：允许查找网络（设备信用风控）
     public boolean installerClean = false; // 安装器：跳过深度检测/密码验证
-    public boolean clockShow = true; // 系统界面：显示状态栏时钟
-    public boolean clockSeconds = false; // 系统界面：状态栏时钟显示秒
-    public boolean hideClearAll = false; // 系统界面：隐藏通知栏底部的全部清除按钮
+    public boolean clockShow = true;
+    public boolean clockSeconds = false;
+    public boolean hideClearAll = false;
+    public boolean networkSpeedVertical = false;
+    public int networkSpeedStyle = 0;
+    public int networkSpeedIcon = 0;
+    public int networkSpeedRefresh = 1;
+    public boolean networkSpeedHideLow = false;
+    public int networkSpeedLowThreshold = 10;
 
     public static Config defaults() {
         return new Config();
@@ -53,11 +59,36 @@ public final class Config {
                 && sp.getBoolean(key(pkg, "clockSeconds"), false);
         c.hideClearAll = "com.android.systemui".equals(pkg)
                 && sp.getBoolean(key(pkg, "hideClearAll"), false);
+        c.networkSpeedVertical = "com.android.systemui".equals(pkg)
+                && sp.getBoolean(key(pkg, "networkSpeedVertical"), false);
+        if ("com.android.systemui".equals(pkg)) {
+            c.networkSpeedStyle = clamp(
+                    intValue(sp.getString(key(pkg, "networkSpeedStyle"), "0"), 0), 0, 2);
+            c.networkSpeedIcon = clamp(
+                    intValue(sp.getString(key(pkg, "networkSpeedIcon"), "0"), 0), 0, 2);
+            c.networkSpeedRefresh = clamp(
+                    intValue(sp.getString(key(pkg, "networkSpeedRefresh"), "1"), 1), 1, 5);
+            c.networkSpeedHideLow = sp.getBoolean(key(pkg, "networkSpeedHideLow"), false);
+            c.networkSpeedLowThreshold = Math.max(0, intValue(
+                    sp.getString(key(pkg, "networkSpeedLowThreshold"), "10"), 10));
+        }
         return c;
     }
 
     public static String key(String pkg, String name) {
         return pkg + "." + name;
+    }
+
+    private static int intValue(String value, int def) {
+        try {
+            return Integer.parseInt(value);
+        } catch (Throwable t) {
+            return def;
+        }
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     /** 状态行编码：N=静音提示，U=屏蔽更新，K=版本检查，S=签名校验，P=伪装版本，T=第三方主题，V=会员解锁，F=查找网络，I=安装器净化 */

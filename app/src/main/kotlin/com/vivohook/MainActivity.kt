@@ -107,6 +107,7 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.extra.SuperArrow
+import top.yukonga.miuix.kmp.extra.SuperDropdown
 import top.yukonga.miuix.kmp.extra.SuperSwitch
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.ArrowRight
@@ -145,6 +146,8 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val LOGS_ROUTE = "__logs__"
+private const val NETWORK_SPEED_ROUTE = "__systemui_network_speed__"
+private const val SYSTEMUI_PKG = "com.android.systemui"
 private const val THEME_PKG = "com.bbk.theme"
 
 private const val THEME_BASE_DIR = "/data/bbkcore/theme/.dwd/c/o/m/b/b/k/t/h/e/m/e"
@@ -152,6 +155,8 @@ private const val THEME_BASE_DIR = "/data/bbkcore/theme/.dwd/c/o/m/b/b/k/t/h/e/m
 @Composable
 private fun GateApp(config: SharedPreferences) {
     var route by rememberSaveable { mutableStateOf<String?>(null) }
+    var parentRoute by rememberSaveable { mutableStateOf<String?>(null) }
+    var goingBack by remember { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -161,14 +166,26 @@ private fun GateApp(config: SharedPreferences) {
         }
     }
 
+    fun open(next: String) {
+        parentRoute = route
+        goingBack = false
+        route = next
+    }
+
+    fun back() {
+        goingBack = true
+        route = parentRoute
+        parentRoute = null
+    }
+
     BackHandler(enabled = route != null || tab != 0) {
-        if (route != null) route = null else tab = 0
+        if (route != null) back() else tab = 0
     }
 
     AnimatedContent(
         targetState = route,
         transitionSpec = {
-            val dir = if (targetState != null) 1 else -1
+            val dir = if (goingBack) -1 else 1
             val enter = slideInHorizontally(
                 animationSpec = folmeSpring(damping = 0.9f, response = 0.32f),
                 initialOffsetX = { dir * it / 4 }
@@ -185,20 +202,26 @@ private fun GateApp(config: SharedPreferences) {
             RootScreen(
                 tab = tab,
                 onTabChange = { tab = it },
-                onOpen = { route = it },
-                onOpenLogs = { route = LOGS_ROUTE },
+                onOpen = { open(it) },
+                onOpenLogs = { open(LOGS_ROUTE) },
                 snackbarHostState = snackbarHostState
             )
         } else if (r == LOGS_ROUTE) {
             LogsScreen(
-                onBack = { route = null },
+                onBack = { back() },
                 snackbarHostState = snackbarHostState
+            )
+        } else if (r == NETWORK_SPEED_ROUTE) {
+            NetworkSpeedScreen(
+                config = config,
+                onBack = { back() }
             )
         } else {
             DetailScreen(
                 pkg = r,
                 config = config,
-                onBack = { route = null },
+                onBack = { back() },
+                onOpenNetworkSpeed = { open(NETWORK_SPEED_ROUTE) },
                 snackbarHostState = snackbarHostState,
                 notify = notify
             )
@@ -609,6 +632,7 @@ private fun DetailScreen(
     pkg: String,
     config: SharedPreferences,
     onBack: () -> Unit,
+    onOpenNetworkSpeed: () -> Unit,
     snackbarHostState: SnackbarHostState,
     notify: (String) -> Unit
 ) {
@@ -708,15 +732,23 @@ private fun DetailScreen(
                     ) {
                         groupSpecs.forEachIndexed { index, spec ->
                             if (index > 0) GroupDivider()
-                            SuperSwitch(
-                                checked = values[spec.key] == true,
-                                onCheckedChange = {
-                                    values[spec.key] = it
-                                    save(spec, it)
-                                },
-                                title = spec.title,
-                                summary = spec.summary
-                            )
+                            if (spec.type == SpecType.ARROW) {
+                                SuperArrow(
+                                    title = spec.title,
+                                    summary = spec.summary,
+                                    onClick = onOpenNetworkSpeed
+                                )
+                            } else {
+                                SuperSwitch(
+                                    checked = values[spec.key] == true,
+                                    onCheckedChange = {
+                                        values[spec.key] = it
+                                        save(spec, it)
+                                    },
+                                    title = spec.title,
+                                    summary = spec.summary
+                                )
+                            }
                             AnimatedVisibility(
                                 visible = spec.key == "spoofVersion" &&
                                         values["spoofVersion"] == true,
@@ -771,6 +803,138 @@ private fun DetailScreen(
                                 }
                             }
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NetworkSpeedScreen(
+    config: SharedPreferences,
+    onBack: () -> Unit
+) {
+    fun key(name: String) = Config.key(SYSTEMUI_PKG, name)
+    fun readBool(name: String, def: Boolean) = config.getBoolean(key(name), def)
+    fun readString(name: String, def: String) = config.getString(key(name), def) ?: def
+
+    var master by remember { mutableStateOf(readBool("networkSpeedVertical", false)) }
+    var style by remember {
+        mutableIntStateOf((readString("networkSpeedStyle", "0").toIntOrNull() ?: 0).coerceIn(0, 2))
+    }
+    var icon by remember {
+        mutableIntStateOf((readString("networkSpeedIcon", "0").toIntOrNull() ?: 0).coerceIn(0, 2))
+    }
+    var refresh by remember { mutableIntStateOf(readString("networkSpeedRefresh", "1").toIntOrNull() ?: 1) }
+    var hideLow by remember { mutableStateOf(readBool("networkSpeedHideLow", false)) }
+    var threshold by remember { mutableStateOf(readString("networkSpeedLowThreshold", "10")) }
+
+    fun saveBool(name: String, value: Boolean) {
+        config.edit().putBoolean(key(name), value).apply()
+        ConfigSync.push(key(name), value)
+    }
+
+    fun saveString(name: String, value: String) {
+        config.edit().putString(key(name), value).apply()
+        ConfigSync.pushString(key(name), value)
+    }
+
+    Scaffold(
+        topBar = {
+            SmallTopAppBar(
+                title = "网速显示",
+                navigationIcon = { BackIconButton(onBack) }
+            )
+        }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(bottom = 24.dp)
+        ) {
+            item { SmallTitle(text = "网速显示") }
+            item {
+                Card(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    insideMargin = PaddingValues(0.dp)
+                ) {
+                    SuperSwitch(
+                        checked = master,
+                        onCheckedChange = {
+                            master = it
+                            saveBool("networkSpeedVertical", it)
+                        },
+                        title = "启用网速自定义",
+                        summary = "接管状态栏网速显示"
+                    )
+                    GroupDivider()
+                    SuperDropdown(
+                        title = "显示样式",
+                        items = listOf("上下双行", "单行", "仅总速率"),
+                        selectedIndex = style,
+                        onSelectedIndexChange = {
+                            style = it
+                            saveString("networkSpeedStyle", it.toString())
+                        }
+                    )
+                    GroupDivider()
+                    SuperDropdown(
+                        title = "方向图标",
+                        items = listOf("箭头  ↑↓", "三角  ▲▼", "无图标"),
+                        selectedIndex = icon,
+                        onSelectedIndexChange = {
+                            icon = it
+                            saveString("networkSpeedIcon", it.toString())
+                        }
+                    )
+                    GroupDivider()
+                    val refreshValues = listOf(1, 2, 3, 5)
+                    SuperDropdown(
+                        title = "刷新间隔",
+                        items = listOf("1 秒", "2 秒", "3 秒", "5 秒"),
+                        selectedIndex = refreshValues.indexOf(refresh).coerceAtLeast(0),
+                        onSelectedIndexChange = {
+                            refresh = refreshValues[it]
+                            saveString("networkSpeedRefresh", refresh.toString())
+                        }
+                    )
+                    GroupDivider()
+                    SuperSwitch(
+                        checked = hideLow,
+                        onCheckedChange = {
+                            hideLow = it
+                            saveBool("networkSpeedHideLow", it)
+                        },
+                        title = "隐藏低速",
+                        summary = "低于阈值时隐藏网速"
+                    )
+                    AnimatedVisibility(
+                        visible = hideLow,
+                        enter = fadeIn(
+                            animationSpec = folmeSpring(damping = 0.9f, response = 0.28f)
+                        ) + expandVertically(),
+                        exit = fadeOut(
+                            animationSpec = folmeSpring(damping = 0.9f, response = 0.2f)
+                        ) + shrinkVertically()
+                    ) {
+                        Column {
+                            GroupDivider()
+                            TextField(
+                                value = threshold,
+                                onValueChange = {
+                                    if (it.all(Char::isDigit)) {
+                                        threshold = it
+                                        saveString("networkSpeedLowThreshold", it)
+                                    }
+                                },
+                                label = "阈值 (KB/s)",
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -882,11 +1046,14 @@ private fun GroupDivider() {
     HorizontalDivider(modifier = Modifier.padding(start = 16.dp, end = 16.dp))
 }
 
+private enum class SpecType { SWITCH, ARROW }
+
 private data class ToggleSpec(
     val key: String,
     val title: String,
     val summary: String? = null,
-    val group: String = "策略"
+    val group: String = "策略",
+    val type: SpecType = SpecType.SWITCH
 )
 
 private data class FunctionHit(
@@ -980,6 +1147,13 @@ private fun toggleSpecs(pkg: String): List<ToggleSpec> = when (pkg) {
             "显示秒",
             null,
             "状态栏"
+        ),
+        ToggleSpec(
+            "networkSpeed",
+            "网速显示",
+            "样式、方向、刷新、低速隐藏",
+            "状态栏",
+            SpecType.ARROW
         ),
         ToggleSpec(
             "hideClearAll",

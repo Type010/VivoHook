@@ -15,7 +15,6 @@ import com.vivohook.Config;
 import com.vivohook.HookEntry;
 import com.vivohook.base.BaseHook;
 
-/** com.android.systemui：隐藏通知栏底部的全部清除按钮。 */
 public class HideClearAll extends BaseHook {
 
     private static final String CLS_STACK =
