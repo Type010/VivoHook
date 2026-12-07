@@ -614,6 +614,7 @@ private fun DetailScreen(
 ) {
     val initial = remember(pkg) { Config.from(config, pkg) }
     val specs = remember(pkg) { toggleSpecs(pkg) }
+    val groups = remember(specs) { specs.groupBy { it.group } }
     val context = LocalContext.current
     val values = remember(pkg) {
         mutableStateMapOf(
@@ -625,7 +626,10 @@ private fun DetailScreen(
             "themeImport" to initial.themeImport,
             "vipUnlock" to initial.vipUnlock,
             "findNetwork" to initial.findNetwork,
-            "installerClean" to initial.installerClean
+            "installerClean" to initial.installerClean,
+            "clockShow" to initial.clockShow,
+            "clockSeconds" to initial.clockSeconds,
+            "hideClearAll" to initial.hideClearAll
         )
     }
     var spoofValue by remember { mutableStateOf(initial.spoofVersionValue) }
@@ -695,52 +699,54 @@ private fun DetailScreen(
                 .padding(padding),
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
-            item { SmallTitle(text = "策略") }
-            item {
-                Card(
-                    modifier = Modifier.padding(horizontal = 12.dp),
-                    insideMargin = PaddingValues(0.dp)
-                ) {
-                    specs.forEachIndexed { index, spec ->
-                        if (index > 0) GroupDivider()
-                        SuperSwitch(
-                            checked = values[spec.key] == true,
-                            onCheckedChange = {
-                                values[spec.key] = it
-                                save(spec, it)
-                            },
-                            title = spec.title,
-                            summary = spec.summary
-                        )
-                        AnimatedVisibility(
-                            visible = spec.key == "spoofVersion" &&
-                                    values["spoofVersion"] == true,
-                            enter = fadeIn(
-                                animationSpec = folmeSpring(damping = 0.9f, response = 0.28f)
-                            ) + expandVertically(),
-                            exit = fadeOut(
-                                animationSpec = folmeSpring(damping = 0.9f, response = 0.2f)
-                            ) + shrinkVertically()
-                        ) {
-                            Column {
-                                GroupDivider()
-                                TextField(
-                                    value = spoofValue,
-                                    onValueChange = {
-                                        spoofValue = it
-                                        config.edit()
-                                            .putString(Config.key(pkg, "spoofVersionValue"), it)
-                                            .apply()
-                                        ConfigSync.pushString(
-                                            Config.key(pkg, "spoofVersionValue"),
-                                            it
-                                        )
-                                    },
-                                    label = "版本号",
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                                )
+            groups.forEach { (group, groupSpecs) ->
+                item { SmallTitle(text = group) }
+                item {
+                    Card(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        insideMargin = PaddingValues(0.dp)
+                    ) {
+                        groupSpecs.forEachIndexed { index, spec ->
+                            if (index > 0) GroupDivider()
+                            SuperSwitch(
+                                checked = values[spec.key] == true,
+                                onCheckedChange = {
+                                    values[spec.key] = it
+                                    save(spec, it)
+                                },
+                                title = spec.title,
+                                summary = spec.summary
+                            )
+                            AnimatedVisibility(
+                                visible = spec.key == "spoofVersion" &&
+                                        values["spoofVersion"] == true,
+                                enter = fadeIn(
+                                    animationSpec = folmeSpring(damping = 0.9f, response = 0.28f)
+                                ) + expandVertically(),
+                                exit = fadeOut(
+                                    animationSpec = folmeSpring(damping = 0.9f, response = 0.2f)
+                                ) + shrinkVertically()
+                            ) {
+                                Column {
+                                    GroupDivider()
+                                    TextField(
+                                        value = spoofValue,
+                                        onValueChange = {
+                                            spoofValue = it
+                                            config.edit()
+                                                .putString(Config.key(pkg, "spoofVersionValue"), it)
+                                                .apply()
+                                            ConfigSync.pushString(
+                                                Config.key(pkg, "spoofVersionValue"),
+                                                it
+                                            )
+                                        },
+                                        label = "版本号",
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -879,7 +885,8 @@ private fun GroupDivider() {
 private data class ToggleSpec(
     val key: String,
     val title: String,
-    val summary: String? = null
+    val summary: String? = null,
+    val group: String = "策略"
 )
 
 private data class FunctionHit(
@@ -961,6 +968,26 @@ private fun toggleSpecs(pkg: String): List<ToggleSpec> = when (pkg) {
             "跳过风险检测，隐藏搜索和下载入口"
         )
     )
+    "com.android.systemui" -> listOf(
+        ToggleSpec(
+            "clockShow",
+            "显示时钟",
+            "关闭后隐藏时钟",
+            "状态栏"
+        ),
+        ToggleSpec(
+            "clockSeconds",
+            "显示秒",
+            null,
+            "状态栏"
+        ),
+        ToggleSpec(
+            "hideClearAll",
+            "隐藏底部 X",
+            "隐藏通知栏底部的全部清除按钮",
+            "通知"
+        )
+    )
     else -> emptyList()
 }
 
@@ -973,6 +1000,7 @@ private fun shortName(pkg: String): String {
         "com.bbk.theme" -> "主题商店"
         "com.vivo.e2ee" -> "vivo查找"
         "com.android.packageinstaller" -> "安装器"
+        "com.android.systemui" -> "系统界面"
         else -> pkg
     }
 }

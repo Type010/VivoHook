@@ -63,6 +63,17 @@ public final class HookEntry extends XposedModule {
         return HOOKS.get();
     }
 
+    /** 目标进程内的实时远程配置；LSPosed 会持续同步模块 App 的修改。 */
+    public static android.content.SharedPreferences remotePreferences() {
+        HookEntry entry = instance;
+        if (entry == null) return null;
+        try {
+            return entry.getRemotePreferences(Config.GROUP);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     public static void noteFailure() {
         FAILS.incrementAndGet();
     }

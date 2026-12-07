@@ -38,6 +38,8 @@ public abstract class BaseLoad {
                 return new com.vivohook.app.E2EE();
             case "com.android.packageinstaller":
                 return new com.vivohook.app.PackageInstaller();
+            case "com.android.systemui":
+                return new com.vivohook.app.SystemUI();
             default:
                 return null;
         }

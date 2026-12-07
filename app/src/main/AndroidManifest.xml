@@ -6,6 +6,9 @@
         <package android:name="com.vivo.daemonService" />
         <package android:name="com.bbk.updater" />
         <package android:name="com.bbk.theme" />
+        <package android:name="com.vivo.e2ee" />
+        <package android:name="com.android.packageinstaller" />
+        <package android:name="com.android.systemui" />
     </queries>
 
     <application

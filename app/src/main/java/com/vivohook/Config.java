@@ -18,6 +18,9 @@ public final class Config {
     public boolean vipUnlock = false;   // 主题商店：会员能力解锁
     public boolean findNetwork = false; // vivo查找：允许查找网络（设备信用风控）
     public boolean installerClean = false; // 安装器：跳过深度检测/密码验证
+    public boolean clockShow = true; // 系统界面：显示状态栏时钟
+    public boolean clockSeconds = false; // 系统界面：状态栏时钟显示秒
+    public boolean hideClearAll = false; // 系统界面：隐藏通知栏底部的全部清除按钮
 
     public static Config defaults() {
         return new Config();
@@ -44,6 +47,12 @@ public final class Config {
                 && sp.getBoolean(key(pkg, "findNetwork"), false);
         c.installerClean = "com.android.packageinstaller".equals(pkg)
                 && sp.getBoolean(key(pkg, "installerClean"), false);
+        c.clockShow = !"com.android.systemui".equals(pkg)
+                || sp.getBoolean(key(pkg, "clockShow"), true);
+        c.clockSeconds = "com.android.systemui".equals(pkg)
+                && sp.getBoolean(key(pkg, "clockSeconds"), false);
+        c.hideClearAll = "com.android.systemui".equals(pkg)
+                && sp.getBoolean(key(pkg, "hideClearAll"), false);
         return c;
     }
 
