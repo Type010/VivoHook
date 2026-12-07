@@ -3,7 +3,11 @@ name: Build
 on:
   push:
     branches: [main]
+    paths:
+      - "app/**"
   pull_request:
+    paths:
+      - "app/**"
   workflow_dispatch:
 
 permissions:
