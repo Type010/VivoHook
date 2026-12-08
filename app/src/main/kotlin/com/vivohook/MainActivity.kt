@@ -4,12 +4,10 @@ import android.app.Activity
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
-import android.system.Os
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -46,7 +44,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,7 +64,6 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -93,7 +89,6 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InputField
-import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.NavigationBar
 import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.Scaffold
@@ -105,7 +100,6 @@ import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.extra.SuperArrow
 import top.yukonga.miuix.kmp.extra.SuperDropdown
 import top.yukonga.miuix.kmp.extra.SuperSwitch
@@ -185,16 +179,21 @@ private fun GateApp(config: SharedPreferences) {
     AnimatedContent(
         targetState = route,
         transitionSpec = {
-            val dir = if (goingBack) -1 else 1
-            val enter = slideInHorizontally(
-                animationSpec = folmeSpring(damping = 0.9f, response = 0.32f),
-                initialOffsetX = { dir * it / 4 }
-            ) + fadeIn(animationSpec = folmeSpring(damping = 0.9f, response = 0.24f))
-            val exit = slideOutHorizontally(
-                animationSpec = folmeSpring(damping = 0.9f, response = 0.32f),
-                targetOffsetX = { -dir * it / 8 }
-            ) + fadeOut(animationSpec = folmeSpring(damping = 0.9f, response = 0.2f))
-            enter togetherWith exit
+            if (targetState == LOGS_ROUTE || initialState == LOGS_ROUTE) {
+                fadeIn(animationSpec = folmeSpring(damping = 0.9f, response = 0.24f)) togetherWith
+                        fadeOut(animationSpec = folmeSpring(damping = 0.9f, response = 0.2f))
+            } else {
+                val dir = if (goingBack) -1 else 1
+                val enter = slideInHorizontally(
+                    animationSpec = folmeSpring(damping = 0.9f, response = 0.32f),
+                    initialOffsetX = { dir * it / 4 }
+                ) + fadeIn(animationSpec = folmeSpring(damping = 0.9f, response = 0.24f))
+                val exit = slideOutHorizontally(
+                    animationSpec = folmeSpring(damping = 0.9f, response = 0.32f),
+                    targetOffsetX = { -dir * it / 8 }
+                ) + fadeOut(animationSpec = folmeSpring(damping = 0.9f, response = 0.2f))
+                enter togetherWith exit
+            }
         },
         label = "screen"
     ) { r ->
@@ -237,18 +236,7 @@ private fun RootScreen(
     onOpenLogs: () -> Unit,
     snackbarHostState: SnackbarHostState
 ) {
-    val scrollBehavior = key(tab) { MiuixScrollBehavior() }
-    val title = if (tab == 0) "VivoHook" else "关于"
-
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            TopAppBar(
-                title = title,
-                largeTitle = title,
-                scrollBehavior = scrollBehavior
-            )
-        },
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(
@@ -418,22 +406,6 @@ private fun AboutContent(contentPadding: PaddingValues, onOpenLogs: () -> Unit) 
             "${info.versionName} (${PackageInfoCompat.getLongVersionCode(info)})"
         }.getOrDefault("—")
     }
-    val device = remember { "${Build.MANUFACTURER} ${Build.MODEL}" }
-    val androidVersion = remember { "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})" }
-    val kernel = remember {
-        runCatching { Os.uname().release }
-            .getOrElse { System.getProperty("os.version") ?: "—" }
-    }
-    val chip = remember {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            listOfNotNull(Build.SOC_MANUFACTURER, Build.SOC_MODEL)
-                .filter { it.isNotBlank() && !it.equals("unknown", ignoreCase = true) }
-                .joinToString(" ")
-                .ifBlank { Build.HARDWARE }
-        } else {
-            Build.HARDWARE
-        }
-    }
 
     LazyColumn(
         modifier = Modifier
@@ -451,22 +423,6 @@ private fun AboutContent(contentPadding: PaddingValues, onOpenLogs: () -> Unit) 
                     summary = "版本 $appVersion",
                     startAction = { AppIcon(context.packageName, 56.dp) }
                 )
-            }
-        }
-
-        item { SmallTitle(text = "设备") }
-        item {
-            Card(
-                modifier = Modifier.padding(horizontal = 12.dp),
-                insideMargin = PaddingValues(0.dp)
-            ) {
-                BasicComponent(title = "设备", summary = device)
-                GroupDivider()
-                BasicComponent(title = "版本", summary = androidVersion)
-                GroupDivider()
-                BasicComponent(title = "内核", summary = kernel)
-                GroupDivider()
-                BasicComponent(title = "芯片", summary = chip)
             }
         }
 
@@ -820,11 +776,12 @@ private fun NetworkSpeedScreen(
     fun readString(name: String, def: String) = config.getString(key(name), def) ?: def
 
     var master by remember { mutableStateOf(readBool("networkSpeedVertical", false)) }
-    var style by remember {
-        mutableIntStateOf((readString("networkSpeedStyle", "0").toIntOrNull() ?: 0).coerceIn(0, 2))
-    }
     var icon by remember {
         mutableIntStateOf((readString("networkSpeedIcon", "0").toIntOrNull() ?: 0).coerceIn(0, 2))
+    }
+    var swap by remember { mutableStateOf(readBool("networkSpeedSwap", false)) }
+    var align by remember {
+        mutableIntStateOf((readString("networkSpeedAlign", "1").toIntOrNull() ?: 1).coerceIn(0, 2))
     }
     var refresh by remember { mutableIntStateOf(readString("networkSpeedRefresh", "1").toIntOrNull() ?: 1) }
     var hideLow by remember { mutableStateOf(readBool("networkSpeedHideLow", false)) }
@@ -866,18 +823,8 @@ private fun NetworkSpeedScreen(
                             master = it
                             saveBool("networkSpeedVertical", it)
                         },
-                        title = "启用网速自定义",
+                        title = "启用网速上下显示",
                         summary = "接管状态栏网速显示"
-                    )
-                    GroupDivider()
-                    SuperDropdown(
-                        title = "显示样式",
-                        items = listOf("上下双行", "单行", "仅总速率"),
-                        selectedIndex = style,
-                        onSelectedIndexChange = {
-                            style = it
-                            saveString("networkSpeedStyle", it.toString())
-                        }
                     )
                     GroupDivider()
                     SuperDropdown(
@@ -887,6 +834,26 @@ private fun NetworkSpeedScreen(
                         onSelectedIndexChange = {
                             icon = it
                             saveString("networkSpeedIcon", it.toString())
+                        }
+                    )
+                    GroupDivider()
+                    SuperSwitch(
+                        checked = swap,
+                        onCheckedChange = {
+                            swap = it
+                            saveBool("networkSpeedSwap", it)
+                        },
+                        title = "交换上下行",
+                        summary = "上传与下载位置互换"
+                    )
+                    GroupDivider()
+                    SuperDropdown(
+                        title = "对齐方式",
+                        items = listOf("左对齐", "居中", "右对齐"),
+                        selectedIndex = align,
+                        onSelectedIndexChange = {
+                            align = it
+                            saveString("networkSpeedAlign", it.toString())
                         }
                     )
                     GroupDivider()
@@ -1151,7 +1118,7 @@ private fun toggleSpecs(pkg: String): List<ToggleSpec> = when (pkg) {
         ToggleSpec(
             "networkSpeed",
             "网速显示",
-            "样式、方向、刷新、低速隐藏",
+            "方向、对齐、刷新、低速隐藏",
             "状态栏",
             SpecType.ARROW
         ),

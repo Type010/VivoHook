@@ -22,8 +22,9 @@ public final class Config {
     public boolean clockSeconds = false;
     public boolean hideClearAll = false;
     public boolean networkSpeedVertical = false;
-    public int networkSpeedStyle = 0;
     public int networkSpeedIcon = 0;
+    public boolean networkSpeedSwap = false;
+    public int networkSpeedAlign = 1;
     public int networkSpeedRefresh = 1;
     public boolean networkSpeedHideLow = false;
     public int networkSpeedLowThreshold = 10;
@@ -62,10 +63,11 @@ public final class Config {
         c.networkSpeedVertical = "com.android.systemui".equals(pkg)
                 && sp.getBoolean(key(pkg, "networkSpeedVertical"), false);
         if ("com.android.systemui".equals(pkg)) {
-            c.networkSpeedStyle = clamp(
-                    intValue(sp.getString(key(pkg, "networkSpeedStyle"), "0"), 0), 0, 2);
             c.networkSpeedIcon = clamp(
                     intValue(sp.getString(key(pkg, "networkSpeedIcon"), "0"), 0), 0, 2);
+            c.networkSpeedSwap = sp.getBoolean(key(pkg, "networkSpeedSwap"), false);
+            c.networkSpeedAlign = clamp(
+                    intValue(sp.getString(key(pkg, "networkSpeedAlign"), "1"), 1), 0, 2);
             c.networkSpeedRefresh = clamp(
                     intValue(sp.getString(key(pkg, "networkSpeedRefresh"), "1"), 1), 1, 5);
             c.networkSpeedHideLow = sp.getBoolean(key(pkg, "networkSpeedHideLow"), false);

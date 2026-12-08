@@ -57,12 +57,10 @@ public class NetworkSpeedVertical extends BaseHook {
     private static final class SizeCache {
         final int iconSize;
         final float twoLines;
-        final float oneLine;
 
-        SizeCache(int iconSize, float twoLines, float oneLine) {
+        SizeCache(int iconSize, float twoLines) {
             this.iconSize = iconSize;
             this.twoLines = twoLines;
-            this.oneLine = oneLine;
         }
     }
 
@@ -178,7 +176,6 @@ public class NetworkSpeedVertical extends BaseHook {
             TextView text = (TextView) horizontalField.get(view);
             if (text == null) return;
 
-            int style = prefInt("networkSpeedStyle", config.networkSpeedStyle);
             boolean hideLow = prefBool("networkSpeedHideLow", config.networkSpeedHideLow);
             int threshold = prefInt("networkSpeedLowThreshold", config.networkSpeedLowThreshold);
             if (hideLow && Math.max(shownUpload, shownDownload) < threshold * 1024L) {
@@ -189,44 +186,38 @@ public class NetworkSpeedVertical extends BaseHook {
 
             String up = arrow(true) + human(shownUpload);
             String down = arrow(false) + human(shownDownload);
-            String body;
-            if (style == 2) {
-                body = human(shownUpload + shownDownload);
-            } else if (style == 1) {
-                body = up + "  " + down;
-            } else {
-                body = up + "\n" + down;
-            }
+            boolean swap = prefBool("networkSpeedSwap", config.networkSpeedSwap);
+            String top = swap ? down : up;
+            String bottom = swap ? up : down;
+            String body = top + "\n" + bottom;
 
             text.setText(body);
-            text.setSingleLine(style != 0);
-            text.setMaxLines(style == 0 ? 2 : 1);
-            tune(text, style == 0 ? size(view, true) : size(view, false));
-            if (style == 0) fitTwoLines(text, view);
+            text.setSingleLine(false);
+            text.setMaxLines(2);
+            tune(text, size(view));
+            applyAlign(text);
+            fitTwoLines(text, view);
             forceHorizontal(view);
-            view.setContentDescription(style == 2
-                    ? "网速 " + body
+            view.setContentDescription(swap
+                    ? "下载 " + down + "，上传 " + up
                     : "上传 " + up + "，下载 " + down);
         } catch (Throwable ignored) {
         }
     }
 
-    private float size(View view, boolean twoLines) {
+    private float size(View view) {
         int iconSize = iconSize(view);
         synchronized (sizes) {
             SizeCache cache = sizes.get(view);
             if (cache != null && cache.iconSize == iconSize) {
-                return twoLines ? cache.twoLines : cache.oneLine;
+                return cache.twoLines;
             }
             float density = view.getResources().getDisplayMetrics().density;
-            float base = iconSize / 1.18f;
-            float two = base * 0.5f;
-            float one = base;
+            float two = iconSize / 1.18f * 0.5f;
             two = Math.max(5.5f * density, Math.min(9f * density, two));
-            one = Math.max(8f * density, Math.min(11f * density, one));
-            cache = new SizeCache(iconSize, two, one);
+            cache = new SizeCache(iconSize, two);
             sizes.put(view, cache);
-            return twoLines ? cache.twoLines : cache.oneLine;
+            return cache.twoLines;
         }
     }
 
@@ -270,6 +261,17 @@ public class NetworkSpeedVertical extends BaseHook {
         text.setTranslationY(0f);
     }
 
+    private void applyAlign(TextView text) {
+        int align = prefInt("networkSpeedAlign", config.networkSpeedAlign);
+        if (align == 0) {
+            text.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        } else if (align == 2) {
+            text.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        } else {
+            text.setGravity(Gravity.CENTER);
+        }
+    }
+
     private String arrow(boolean up) {
         int icon = prefInt("networkSpeedIcon", config.networkSpeedIcon);
         if (icon == 2) return "";
@@ -283,17 +285,47 @@ public class NetworkSpeedVertical extends BaseHook {
             TextView horizontal = (TextView) horizontalField.get(view);
             View vertical = (View) verticalField.get(view);
             if (horizontal != null) {
-                wrap(horizontal);
-                ViewGroup.LayoutParams lp = horizontal.getLayoutParams();
-                if (lp != null && lp.height != ViewGroup.LayoutParams.MATCH_PARENT) {
-                    lp.height = ViewGroup.LayoutParams.MATCH_PARENT;
-                    horizontal.setLayoutParams(lp);
+                int width = contentWidth(horizontal);
+                if (width > 0) {
+                    setWidth(horizontal, width);
+                    setWidth(view, width);
+                } else {
+                    setWidth(horizontal, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    setWidth(view, ViewGroup.LayoutParams.WRAP_CONTENT);
                 }
+                setHeight(horizontal, ViewGroup.LayoutParams.MATCH_PARENT);
                 horizontal.setVisibility(View.VISIBLE);
             }
             if (vertical != null) vertical.setVisibility(View.GONE);
-            wrap(view);
         } catch (Throwable ignored) {
+        }
+    }
+
+    private int contentWidth(TextView text) {
+        String value = text.getText() == null ? "" : text.getText().toString();
+        if (value.isEmpty()) return 0;
+        android.graphics.Paint paint = text.getPaint();
+        float max = 0f;
+        for (String line : value.split("\n")) {
+            max = Math.max(max, paint.measureText(line));
+        }
+        return (int) Math.ceil(max) + Math.round(1f
+                * text.getResources().getDisplayMetrics().density);
+    }
+
+    private static void setWidth(View view, int width) {
+        ViewGroup.LayoutParams lp = view.getLayoutParams();
+        if (lp != null && lp.width != width) {
+            lp.width = width;
+            view.setLayoutParams(lp);
+        }
+    }
+
+    private static void setHeight(View view, int height) {
+        ViewGroup.LayoutParams lp = view.getLayoutParams();
+        if (lp != null && lp.height != height) {
+            lp.height = height;
+            view.setLayoutParams(lp);
         }
     }
 
@@ -440,12 +472,24 @@ public class NetworkSpeedVertical extends BaseHook {
     }
 
     private void refresh() {
-        if (!enabled()) return;
-        lastRenderAt = 0L;
         View[] array;
         synchronized (views) {
             array = views.toArray(new View[0]);
         }
+        if (!enabled()) {
+            for (View view : array) {
+                wrap(view);
+                if (horizontalField != null) {
+                    try {
+                        View horizontal = (View) horizontalField.get(view);
+                        if (horizontal != null) wrap(horizontal);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            return;
+        }
+        lastRenderAt = 0L;
         for (View view : array) {
             view.post(() -> {
                 if (enabled()) apply(view);
