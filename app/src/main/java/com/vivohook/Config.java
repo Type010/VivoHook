@@ -28,6 +28,8 @@ public final class Config {
     public int networkSpeedRefresh = 1;
     public boolean networkSpeedHideLow = false;
     public int networkSpeedLowThreshold = 10;
+    public boolean doubleTapSleep = false;
+    public boolean cameraZoomStyle = false;
 
     public static Config defaults() {
         return new Config();
@@ -73,6 +75,10 @@ public final class Config {
             c.networkSpeedHideLow = sp.getBoolean(key(pkg, "networkSpeedHideLow"), false);
             c.networkSpeedLowThreshold = Math.max(0, intValue(
                     sp.getString(key(pkg, "networkSpeedLowThreshold"), "10"), 10));
+            c.doubleTapSleep = sp.getBoolean(key(pkg, "doubleTapSleep"), false);
+        }
+        if ("com.android.camera".equals(pkg)) {
+            c.cameraZoomStyle = sp.getBoolean(key(pkg, "cameraZoomStyle"), false);
         }
         return c;
     }

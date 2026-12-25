@@ -9,6 +9,7 @@
         <package android:name="com.vivo.e2ee" />
         <package android:name="com.android.packageinstaller" />
         <package android:name="com.android.systemui" />
+        <package android:name="com.android.camera" />
     </queries>
 
     <application

@@ -1,13 +1,18 @@
 package com.vivohook
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
+import android.system.Os
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,25 +30,32 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -64,9 +76,12 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -89,8 +104,7 @@ import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InputField
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SearchBar
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -100,6 +114,7 @@ import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.extra.SuperArrow
 import top.yukonga.miuix.kmp.extra.SuperDropdown
 import top.yukonga.miuix.kmp.extra.SuperSwitch
@@ -107,6 +122,10 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.basic.ArrowRight
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeController
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.vivohook.ui.LiquidBottomTab
+import com.vivohook.ui.LiquidBottomTabs
 
 /** 模块界面：应用列表 → 单个应用的功能开关，配置实时保存。 */
 class MainActivity : ComponentActivity() {
@@ -140,7 +159,10 @@ class MainActivity : ComponentActivity() {
 }
 
 private const val LOGS_ROUTE = "__logs__"
+private const val PROJECT_ROUTE = "__project__"
 private const val NETWORK_SPEED_ROUTE = "__systemui_network_speed__"
+private const val PROJECT_URL = "https://github.com/Type010/VivoHook"
+private const val GROUP_NUMBER = "1131341160"
 private const val SYSTEMUI_PKG = "com.android.systemui"
 private const val THEME_PKG = "com.bbk.theme"
 
@@ -179,21 +201,16 @@ private fun GateApp(config: SharedPreferences) {
     AnimatedContent(
         targetState = route,
         transitionSpec = {
-            if (targetState == LOGS_ROUTE || initialState == LOGS_ROUTE) {
-                fadeIn(animationSpec = folmeSpring(damping = 0.9f, response = 0.24f)) togetherWith
-                        fadeOut(animationSpec = folmeSpring(damping = 0.9f, response = 0.2f))
-            } else {
-                val dir = if (goingBack) -1 else 1
-                val enter = slideInHorizontally(
-                    animationSpec = folmeSpring(damping = 0.9f, response = 0.32f),
-                    initialOffsetX = { dir * it / 4 }
-                ) + fadeIn(animationSpec = folmeSpring(damping = 0.9f, response = 0.24f))
-                val exit = slideOutHorizontally(
-                    animationSpec = folmeSpring(damping = 0.9f, response = 0.32f),
-                    targetOffsetX = { -dir * it / 8 }
-                ) + fadeOut(animationSpec = folmeSpring(damping = 0.9f, response = 0.2f))
-                enter togetherWith exit
-            }
+            val dir = if (goingBack) -1 else 1
+            val enter = slideInHorizontally(
+                animationSpec = folmeSpring(damping = 0.9f, response = 0.32f),
+                initialOffsetX = { dir * it / 4 }
+            ) + fadeIn(animationSpec = folmeSpring(damping = 0.9f, response = 0.24f))
+            val exit = slideOutHorizontally(
+                animationSpec = folmeSpring(damping = 0.9f, response = 0.32f),
+                targetOffsetX = { -dir * it / 8 }
+            ) + fadeOut(animationSpec = folmeSpring(damping = 0.9f, response = 0.2f))
+            enter togetherWith exit
         },
         label = "screen"
     ) { r ->
@@ -203,12 +220,19 @@ private fun GateApp(config: SharedPreferences) {
                 onTabChange = { tab = it },
                 onOpen = { open(it) },
                 onOpenLogs = { open(LOGS_ROUTE) },
+                onOpenProject = { open(PROJECT_ROUTE) },
                 snackbarHostState = snackbarHostState
             )
         } else if (r == LOGS_ROUTE) {
             LogsScreen(
                 onBack = { back() },
                 snackbarHostState = snackbarHostState
+            )
+        } else if (r == PROJECT_ROUTE) {
+            ProjectScreen(
+                onBack = { back() },
+                snackbarHostState = snackbarHostState,
+                notify = notify
             )
         } else if (r == NETWORK_SPEED_ROUTE) {
             NetworkSpeedScreen(
@@ -234,42 +258,86 @@ private fun RootScreen(
     onTabChange: (Int) -> Unit,
     onOpen: (String) -> Unit,
     onOpenLogs: () -> Unit,
+    onOpenProject: () -> Unit,
     snackbarHostState: SnackbarHostState
 ) {
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = tab == 0,
-                    onClick = { onTabChange(0) },
-                    icon = HomeIcon,
-                    label = "首页"
-                )
-                NavigationBarItem(
-                    selected = tab == 1,
-                    onClick = { onTabChange(1) },
-                    icon = InfoIcon,
-                    label = "关于"
-                )
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
-    ) { padding ->
-        AnimatedContent(
-            targetState = tab,
-            transitionSpec = {
-                fadeIn(
-                    animationSpec = folmeSpring(damping = 0.9f, response = 0.3f)
-                ) togetherWith fadeOut(
-                    animationSpec = folmeSpring(damping = 0.9f, response = 0.2f)
+    val scrollBehavior = key(tab) { MiuixScrollBehavior() }
+    val title = if (tab == 0) "VivoHook" else "关于"
+    val pagerState = rememberPagerState(initialPage = tab) { 2 }
+
+    LaunchedEffect(tab) {
+        if (pagerState.currentPage != tab) pagerState.animateScrollToPage(tab)
+    }
+    LaunchedEffect(pagerState.currentPage) {
+        if (pagerState.currentPage != tab) onTabChange(pagerState.currentPage)
+    }
+
+    val backdrop = rememberLayerBackdrop()
+    val barSpace = 88.dp
+    val contentColor = if (isSystemInDarkTheme()) Color.White else Color.Black
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .layerBackdrop(backdrop),
+            topBar = {
+                TopAppBar(
+                    title = title,
+                    largeTitle = title,
+                    scrollBehavior = scrollBehavior
                 )
             },
-            label = "tab"
-        ) { current ->
-            if (current == 0) {
-                HomeContent(onOpen, padding)
-            } else {
-                AboutContent(padding, onOpenLogs)
+            snackbarHost = { SnackbarHost(snackbarHostState) }
+        ) { padding ->
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+            ) { page ->
+                if (page == 0) {
+                    HomeContent(onOpen, PaddingValues(0.dp), barSpace)
+                } else {
+                    AboutContent(PaddingValues(0.dp), onOpenLogs, onOpenProject, barSpace)
+                }
+            }
+        }
+
+        LiquidBottomTabs(
+            selectedTabIndex = { tab },
+            onTabSelected = { onTabChange(it) },
+            backdrop = backdrop,
+            tabsCount = 2,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 36.dp, vertical = 12.dp)
+        ) {
+            LiquidBottomTab(onClick = { onTabChange(0) }) {
+                Icon(
+                    imageVector = HomeIcon,
+                    contentDescription = "首页",
+                    tint = contentColor,
+                    modifier = Modifier.size(24.dp)
+                )
+                BasicText(
+                    text = "首页",
+                    style = TextStyle(color = contentColor, fontSize = 12.sp)
+                )
+            }
+            LiquidBottomTab(onClick = { onTabChange(1) }) {
+                Icon(
+                    imageVector = InfoIcon,
+                    contentDescription = "关于",
+                    tint = contentColor,
+                    modifier = Modifier.size(24.dp)
+                )
+                BasicText(
+                    text = "关于",
+                    style = TextStyle(color = contentColor, fontSize = 12.sp)
+                )
             }
         }
     }
@@ -278,7 +346,8 @@ private fun RootScreen(
 @Composable
 private fun HomeContent(
     onOpen: (String) -> Unit,
-    contentPadding: PaddingValues
+    contentPadding: PaddingValues,
+    barSpace: Dp
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -327,7 +396,7 @@ private fun HomeContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            contentPadding = PaddingValues(bottom = 24.dp)
+            contentPadding = PaddingValues(bottom = 24.dp + barSpace)
         ) {
             if (expanded) {
                 item {
@@ -398,7 +467,12 @@ private fun SearchResultCard(
 }
 
 @Composable
-private fun AboutContent(contentPadding: PaddingValues, onOpenLogs: () -> Unit) {
+private fun AboutContent(
+    contentPadding: PaddingValues,
+    onOpenLogs: () -> Unit,
+    onOpenProject: () -> Unit,
+    barSpace: Dp
+) {
     val context = LocalContext.current
     val appVersion = remember {
         runCatching {
@@ -406,12 +480,28 @@ private fun AboutContent(contentPadding: PaddingValues, onOpenLogs: () -> Unit) 
             "${info.versionName} (${PackageInfoCompat.getLongVersionCode(info)})"
         }.getOrDefault("—")
     }
+    val device = remember { "${Build.MANUFACTURER} ${Build.MODEL}" }
+    val androidVersion = remember { "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})" }
+    val kernel = remember {
+        runCatching { Os.uname().release }
+            .getOrElse { System.getProperty("os.version") ?: "—" }
+    }
+    val chip = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            listOfNotNull(Build.SOC_MANUFACTURER, Build.SOC_MODEL)
+                .filter { it.isNotBlank() && !it.equals("unknown", ignoreCase = true) }
+                .joinToString(" ")
+                .ifBlank { Build.HARDWARE }
+        } else {
+            Build.HARDWARE
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .padding(contentPadding),
-        contentPadding = PaddingValues(vertical = 8.dp)
+        contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp + barSpace)
     ) {
         item {
             Card(
@@ -422,6 +512,36 @@ private fun AboutContent(contentPadding: PaddingValues, onOpenLogs: () -> Unit) 
                     title = "VivoHook",
                     summary = "版本 $appVersion",
                     startAction = { AppIcon(context.packageName, 56.dp) }
+                )
+            }
+        }
+
+        item { SmallTitle(text = "设备") }
+        item {
+            Card(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                insideMargin = PaddingValues(0.dp)
+            ) {
+                BasicComponent(title = "设备", summary = device)
+                GroupDivider()
+                BasicComponent(title = "版本", summary = androidVersion)
+                GroupDivider()
+                BasicComponent(title = "内核", summary = kernel)
+                GroupDivider()
+                BasicComponent(title = "芯片", summary = chip)
+            }
+        }
+
+        item { SmallTitle(text = "项目") }
+        item {
+            Card(
+                modifier = Modifier.padding(horizontal = 12.dp),
+                insideMargin = PaddingValues(0.dp)
+            ) {
+                SuperArrow(
+                    title = "关于本项目",
+                    summary = "开源链接、反馈与更新群",
+                    onClick = onOpenProject
                 )
             }
         }
@@ -441,6 +561,90 @@ private fun AboutContent(contentPadding: PaddingValues, onOpenLogs: () -> Unit) 
         }
 
         item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun ProjectScreen(
+    onBack: () -> Unit,
+    snackbarHostState: SnackbarHostState,
+    notify: (String) -> Unit
+) {
+    val context = LocalContext.current
+    Scaffold(
+        topBar = {
+            SmallTopAppBar(
+                title = "关于本项目",
+                navigationIcon = { BackIconButton(onBack) }
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+            contentPadding = PaddingValues(bottom = 24.dp)
+        ) {
+            item {
+                Card(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    insideMargin = PaddingValues(0.dp)
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.group_qr),
+                        contentDescription = "反馈与更新群二维码",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1284f / 2280f)
+                            .clip(RoundedCornerShape(12.dp)),
+                        contentScale = ContentScale.Fit
+                    )
+                }
+            }
+            item { SmallTitle(text = "开源") }
+            item {
+                Card(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    insideMargin = PaddingValues(0.dp)
+                ) {
+                    SuperArrow(
+                        title = "项目开源链接",
+                        summary = "github.com/Type010/VivoHook",
+                        onClick = {
+                            try {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(PROJECT_URL))
+                                )
+                            } catch (t: Throwable) {
+                                notify("无法打开链接")
+                            }
+                        }
+                    )
+                }
+            }
+            item { SmallTitle(text = "反馈 & 更新") }
+            item {
+                Card(
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    insideMargin = PaddingValues(0.dp)
+                ) {
+                    SuperArrow(
+                        title = "反馈 & 更新群",
+                        summary = "V窝交流组 · 群号 $GROUP_NUMBER",
+                        onClick = {
+                            try {
+                                val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                manager.setPrimaryClip(ClipData.newPlainText("QQ群号", GROUP_NUMBER))
+                                notify("群号已复制：$GROUP_NUMBER")
+                            } catch (t: Throwable) {
+                                notify("复制失败")
+                            }
+                        }
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -609,7 +813,9 @@ private fun DetailScreen(
             "installerClean" to initial.installerClean,
             "clockShow" to initial.clockShow,
             "clockSeconds" to initial.clockSeconds,
-            "hideClearAll" to initial.hideClearAll
+            "hideClearAll" to initial.hideClearAll,
+            "doubleTapSleep" to initial.doubleTapSleep,
+            "cameraZoomStyle" to initial.cameraZoomStyle
         )
     }
     var spoofValue by remember { mutableStateOf(initial.spoofVersionValue) }
@@ -1076,8 +1282,16 @@ private fun toggleSpecs(pkg: String): List<ToggleSpec> = when (pkg) {
     )
     "com.bbk.updater" -> listOf(
         ToggleSpec("noUpdate", "屏蔽系统更新"),
-        ToggleSpec("skipVersionCheck", "绕过版本检查"),
-        ToggleSpec("noSignatureCheck", "禁用签名校验"),
+        ToggleSpec(
+            "skipVersionCheck",
+            "绕过系统版本检查",
+            "仅双槽机型可用"
+        ),
+        ToggleSpec(
+            "noSignatureCheck",
+            "禁用签名校验",
+            "仅双槽机型可用"
+        ),
         ToggleSpec("spoofVersion", "伪装系统版本")
     )
     "com.bbk.theme" -> listOf(
@@ -1102,6 +1316,14 @@ private fun toggleSpecs(pkg: String): List<ToggleSpec> = when (pkg) {
             "跳过风险检测，隐藏搜索和下载入口"
         )
     )
+    "com.android.camera" -> listOf(
+        ToggleSpec(
+            "cameraZoomStyle",
+            "轮盘变焦",
+            "将相机变焦控件从滑条改为轮盘",
+            "相机"
+        )
+    )
     "com.android.systemui" -> listOf(
         ToggleSpec(
             "clockShow",
@@ -1123,6 +1345,12 @@ private fun toggleSpecs(pkg: String): List<ToggleSpec> = when (pkg) {
             SpecType.ARROW
         ),
         ToggleSpec(
+            "doubleTapSleep",
+            "双击状态栏锁屏",
+            "双击状态栏空白处息屏",
+            "状态栏"
+        ),
+        ToggleSpec(
             "hideClearAll",
             "隐藏底部 X",
             "隐藏通知栏底部的全部清除按钮",
@@ -1142,6 +1370,7 @@ private fun shortName(pkg: String): String {
         "com.vivo.e2ee" -> "vivo查找"
         "com.android.packageinstaller" -> "安装器"
         "com.android.systemui" -> "系统界面"
+        "com.android.camera" -> "相机"
         else -> pkg
     }
 }

@@ -17,7 +17,8 @@ public final class Targets {
             "com.bbk.theme",
             "com.vivo.e2ee",
             "com.android.packageinstaller",
-            "com.android.systemui"
+            "com.android.systemui",
+            "com.android.camera"
     )));
 
     public static final List<String> MUTE_KEYWORDS = Collections.unmodifiableList(Arrays.asList(

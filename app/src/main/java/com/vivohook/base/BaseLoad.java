@@ -40,6 +40,8 @@ public abstract class BaseLoad {
                 return new com.vivohook.app.PackageInstaller();
             case "com.android.systemui":
                 return new com.vivohook.app.SystemUI();
+            case "com.android.camera":
+                return new com.vivohook.app.Camera();
             default:
                 return null;
         }

@@ -17,7 +17,7 @@ fun signingValue(name: String): String =
 
 android {
     namespace = "com.vivohook"
-    compileSdk = 37
+    compileSdkVersion("android-37.0")
 
     defaultConfig {
         applicationId = "com.vivohook"
@@ -79,4 +79,8 @@ dependencies {
 
     // Miuix (MIUI/HyperOS style Compose component library)
     implementation("top.yukonga.miuix.kmp:miuix-android:0.8.8")
+
+    // Liquid Glass (Kyant0/AndroidLiquidGlass)
+    implementation("io.github.kyant0:backdrop:2.0.2")
+    implementation("io.github.kyant0:shapes:1.2.1")
 }
